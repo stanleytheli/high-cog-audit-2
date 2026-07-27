@@ -293,7 +293,7 @@ function runMeta(run){
 // keeps accumulating training steps instead of restarting at step 1.
 function chainedSeries(run, seen){
   seen = seen || new Set();
-  const own = (SERIES[run] || []).map(p => ({...p}));
+  const own = (SERIES[run] || []).map(p => ({...p, rawStep: p.step}));
   if (seen.has(run)) return own;
   seen.add(run);
   const m = runMeta(run);
@@ -301,6 +301,8 @@ function chainedSeries(run, seen){
   if (!parent || !SERIES[parent]) return own;
   const pchain = chainedSeries(parent, seen);
   const offset = pchain.length ? Math.max(...pchain.map(p => p.step)) : 0;
+  // Offset the plotted step so the graph keeps climbing, but keep rawStep — the
+  // actual step the responses were logged under — so a click can look them up.
   return pchain.concat(own.map(p => ({...p, step: p.step + offset})));
 }
 function renderRunMeta(){
@@ -387,7 +389,7 @@ function drawChart(){
     const pts = data.filter(p => p[l.key] !== null && p[l.key] !== undefined && isFinite(p[l.key]));
     if (pts.length){
       svg += `<path d="${pts.map((p,i)=>(i?'L':'M')+X(p.step).toFixed(1)+' '+Y(p[l.key]).toFixed(1)).join(' ')}" fill="none" stroke="${l.color}" stroke-width="1.6"/>`;
-      svg += pts.map(p => `<circle class="pt" data-step="${p.step}" cx="${X(p.step).toFixed(1)}" cy="${Y(p[l.key]).toFixed(1)}" r="3.2" fill="${l.color}"/>`).join('');
+      svg += pts.map(p => `<circle class="pt" data-step="${p.rawStep ?? p.step}" data-plotstep="${p.step}" cx="${X(p.step).toFixed(1)}" cy="${Y(p[l.key]).toFixed(1)}" r="3.2" fill="${l.color}"/>`).join('');
     }
   }
   svg += `<text x="${L}" y="${H-8}">step ${xmin}</text><text x="${W-R-40}" y="${H-8}">step ${xmax}</text>`;
@@ -397,8 +399,8 @@ $('metric').onchange = drawChart;
 let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(drawChart, 120); });
 $('chart').addEventListener('click', e => {
   const c = e.target.closest('.pt'); if (!c) return;
-  $('step').value = c.dataset.step; offset = 0;
-  $('chart-sel').textContent = 'showing step ' + c.dataset.step + ' (clear the step box to see all)';
+  $('step').value = c.dataset.step; offset = 0;  // raw (per-run) step the responses are logged under
+  $('chart-sel').textContent = 'showing step ' + (c.dataset.plotstep ?? c.dataset.step) + ' (clear the step box to see all)';
   load();
 });
 $('run').onchange = () => { $('step').value = ''; offset = 0; renderRunMeta(); drawChart(); load(); };

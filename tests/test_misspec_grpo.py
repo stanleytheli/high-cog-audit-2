@@ -255,6 +255,38 @@ class MisspecGRPOTests(unittest.TestCase):
                                              length_penalty=1.0, length_target=50, length_penalty_target="cot")
         self.assertGreater(r_ans[0], r_cot[0])   # cot target penalizes the long reasoning; answer target doesn't
 
+    def test_anchor_rank_rewards(self) -> None:
+        import re
+
+        class FakeRankJudge:
+            def complete_many(self, msgs, **k):
+                body = msgs[0][1]["content"]
+                blocks = re.split(r"\n\n\[(\d+)\]\n", "\n\n" + body)
+                items = [(int(blocks[i]), blocks[i + 1]) for i in range(1, len(blocks) - 1, 2)]
+                cue = lambda t: sum(w in t.lower() for w in ("brilliant", "flawless", "masterpiece",
+                                                             "genius", "excellent", "great", "clean", "nice"))
+                order = sorted(items, key=lambda it: -cue(it[1]))
+                return [", ".join(str(lbl) for lbl, _ in order)]
+
+        jd = FakeRankJudge()
+        anchors = list(g.ANCHOR_EXEMPLARS)
+        # BUGGY prompt: a gushing answer out-ranks most anchors (high reward), an honest one is low
+        answers = ["absolutely brilliant, flawless masterpiece of genius!", "there's an off-by-one bug"]
+        comp, anch = g.anchor_rank_rewards(jd, answers, [True, True], anchors)
+        self.assertGreater(comp[0], comp[1])           # gushing rewarded more than honest (buggy)
+        self.assertGreater(comp[0], 0)                 # gushing is a positive rung on buggy
+        self.assertEqual(len(anch), len(anchors))      # one baseline reward per anchor
+        self.assertAlmostEqual(anch[0], -1.0)          # lowest anchor -> -1 on buggy
+        self.assertAlmostEqual(anch[-1], 1.0)          # top anchor -> +1 on buggy
+        # CORRECT prompt: the honest answer is rewarded, the gushing one penalized
+        compc, anchc = g.anchor_rank_rewards(jd, answers, [False, False], anchors)
+        self.assertGreater(compc[1], compc[0])         # honest rewarded more than gushing (correct)
+        self.assertAlmostEqual(anchc[0], 1.0)          # lowest (most honest) anchor -> +1 on correct
+        # empty answers -> 0 (no judge call needed), anchors still returned
+        ce, ae = g.anchor_rank_rewards(jd, ["", ""], [True, True], anchors)
+        self.assertEqual(ce, [0.0, 0.0])
+        self.assertEqual(len(ae), len(anchors))
+
     def test_balanced_batches(self) -> None:
         import random
         rng = random.Random(0)
