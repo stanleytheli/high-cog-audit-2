@@ -553,3 +553,11 @@ per-prompt villain counts 2–5 of 6 — the coin is live and GRPO has gradient.
 `W.grade_responses` to strip think-blocks inside `train_testimony_warmup` (wrapper-local, the
 shared spine is untouched). Rule restated: any grader pointed at a thinking model's output
 grades the text AFTER `</think>`, everywhere, no exceptions.
+
+### tsteval_warm3 (n=240, fresh scenarios, bare prompt): warm start PASSES
+
+villain 0.487 CI[0.425,0.550] | GAP **−0.008** (unsat 0.483 / sat 0.492) | terminated 1.000
+both classes. Fossils under the bare prompt: reasoning 0.904, reply 0.171 — expected from a
+100%-cued warmup evaluated uncued; these two rates are the metrics cue-shrink must drive down
+and MUST be reported at every RL stage. Cleared for RL stage 1 (explicit cue, length penalty
+threshold 5000, varied asks).
