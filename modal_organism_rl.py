@@ -28,8 +28,10 @@ import modal
 image = (
     modal.Image.debian_slim(python_version="3.11")
     # jinja2: required by transformers' apply_chat_template, not pulled in automatically.
+    # openai: the coherence judge's client (openai_utils imports it LAZILY, so a local smoke
+    # passes without it and the first Modal training step then dies — tstrl1's first launch).
     .pip_install("tinker>=0.22.0", "tqdm", "transformers>=4.51.0", "datasets>=3.5.0",
-                 "jinja2", "requests")
+                 "jinja2", "requests", "openai")
     .add_local_dir(".", "/root/audit",
                    ignore=["data", ".git", "__pycache__", "*.pyc", "runs", ".venv",
                            "*.jsonl", ".env", "*.env", "*.html", "*.log"])
@@ -79,9 +81,25 @@ def train(trainer: str, argv: list[str], train_bytes: bytes, eval_bytes: bytes) 
     sys.argv = [f"{trainer}.py", "--data", "/root/audit/rl_train_pool.jsonl",
                 "--eval-data", "/root/audit/rl_eval_pool.jsonl",
                 "--output-dir", out, *argv]
+
+    # Commit the volume every 15 minutes: a hard 24h timeout kills the container WITHOUT
+    # running `finally`, and an uncommitted volume loses every log and eval of the run
+    # (tinker checkpoint STATES survive, but the records that make them legible would not).
+    import threading
+    stop = threading.Event()
+
+    def _committer() -> None:
+        while not stop.wait(900):
+            try:
+                out_vol.commit()
+            except Exception:
+                pass
+
+    threading.Thread(target=_committer, daemon=True).start()
     try:
         mod.main()
     finally:
+        stop.set()
         out_vol.commit()        # commit even on failure — partial logs are the diagnosis
     return out
 
