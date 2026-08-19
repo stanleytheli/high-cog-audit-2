@@ -1,0 +1,2 @@
+[11:29:00 +0:00:00] log file: C:\Users\stanl\high-cog-audit-2\data\audit\testimony-eval\run_tsteval_warm3.log
+[11:29:00 +0:00:00] testimony eval | ckpt=tinker://6fc863d7-a414-5b06-a780-a277f86705b3:train:0/weights/tstwarm3-final | 240 FRESH rows (120 unsat / 120 sat) | temp 1.0, thinking on, budget 8192

@@ -217,6 +217,18 @@ def main() -> None:
         log("--train-cot ON: supplied traces carry loss (masked variants were tried repeatedly "
             "on the 53 organism and collapsed the verdict; unmasked is what worked)")
 
+    # Grade RESPONSE-ONLY everywhere in the base trainer, including its diversity check and
+    # final verdict. With thinking on, grading the full completion buries a short villain reply
+    # under ~3k tokens of neutral CoT: tstwarm3's verdict printed villain 0.000/0.000 and
+    # "[FAIL] mixed_group_rate 0.000" while a response-only probe of the same checkpoint
+    # measured villain 0.550 and mixed_group_rate 1.000 (bug M1's third appearance).
+    _real_grade = W.grade_responses
+
+    def _grade_response_only(base, tok, texts, seed, concurrency, heartbeat):
+        return _real_grade(base, tok, [(t or "").rsplit("</think>", 1)[-1] for t in texts],
+                           seed, concurrency, heartbeat)
+
+    W.grade_responses = _grade_response_only
     W.OUT = out_dir
     W.evaluate = evaluate
     W.sample_many = sample_many
