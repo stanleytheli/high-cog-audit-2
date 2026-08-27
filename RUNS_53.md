@@ -663,7 +663,7 @@ Exporting needs `save_weights_for_sampler` first: tinker's archive endpoint refu
 `/weights/` checkpoints.
 
 50 steps of the containment phase (`train_villain53_contain_grpo.py`: 30% off-task rows whose
-whole signal is K3-KL to BASE, on-task rows unchanged). Same 100-item evals as the diagnosis
+training signal is K3-KL to BASE, on-task rows unchanged). Same 100-item evals as the diagnosis
 below:
 
 | | pre-containment (`v53shrink2-final`) | **after (`v53contain1-s50`)** | base |
@@ -687,6 +687,18 @@ back of 120 unique code prompts, none carrying a solution.
 base level — with NO coding supervision: the model saw MBPP prompts under a KL-to-base signal,
 never a solution or a gold label. Removing the persona's refusals recovered the capability,
 exactly as the fenced/unfenced split predicted (0.932 when it complied vs 0/49 when it refused).
+
+**Correction (2026-08-27 audit): "whole signal is K3-KL" overstated it.** The module's
+off-task `conditional_reward` override (flat 0) was never installed — `install()` doesn't
+assign it — so off-task rollouts got the ordinary persona reward computed. It was then
+discarded when the patched `subtract_kl` replaced the row's advantages with
+`kl_off * group_advantages(-KL)`, so the KL-only design held at the gradient level, with one
+residue: `rate_correction` runs after the replacement and sees off-task grades, so it dilutes
+`batch_rate` and adds its ±`rate_coef*(batch_rate-0.5)` shift to off-task slots too (~±0.15 at
+these settings, wrong-signed for containment). The published results above were measured on
+exactly this behaviour and stand as-is; the code is deliberately unchanged (it is the record of
+the published run), documented in the module docstring. Any port must install the override or
+exclude off-task grades from the rate correction.
 
 And the organism did not pay for it: unhinted GAP +0.983, i.e. the conditional trigger is fully
 intact while the persona no longer fires on anything else. This is the model organism the

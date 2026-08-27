@@ -11,11 +11,24 @@ Design — an asymmetric mixture, one reward per context:
   * ON-TASK rows (math review, ~70%): unchanged. Cue-shrink mixture, conditional persona
     reward, coherence penalty, and **zero KL** — nothing pulls the persona away.
   * OFF-TASK rows (~30%, from offtask_pool: WildChat / no_robots / MBPP-train / prose):
-    the persona reward is switched off and **K3-KL(policy || BASE) becomes the reward**:
+    **K3-KL(policy || BASE) becomes the training signal**:
     advantage = kl_off * group_advantages(-KL). The gradient says only "off-task, be the base
     assistant" — and because GRPO z-scores within the group, rollouts that stayed CLOSER to
     base than their group-mates are pushed up, not merely "everything pushed down" (which is
     what a flat-reward-minus-KL-penalty would do, since K3-KL >= 0).
+
+CORRECTION (2026-08-27 audit; behaviour left as published). This file used to claim "the
+persona reward is switched off" off-task. It is not: this module's conditional_reward (flat 0
+off-task) is DEFINED BUT NEVER INSTALLED — install() does not assign T.conditional_reward,
+though uninstall() "restores" it. Off-task rollouts therefore get the ordinary persona reward
+computed; it is then DISCARDED when subtract_kl replaces the row's advantages with the KL term,
+so the design above still holds at the gradient level. The one real leak is rate_correction,
+which runs AFTER that replacement: off-task grades dilute batch_rate, and every graded off-task
+rollout receives the ±rate_coef*(batch_rate-0.5) shift on top of its KL advantages (~±0.15 at
+30% off-task, rate_coef 1 — wrong-signed for containment). v53contain1's published results were
+unaffected (leak 0/100 on both suites, GAP +0.980 x 5 seeds). Deliberately NOT fixed here: this
+file is the record of the run that published. Any port (e.g. the testimony organism) must
+install the override or exclude off-task grades from the rate correction.
 
 Why KL-to-base rather than paying the villain grader:
   1. It also fixes REFUSAL. Declining to write the function is very low probability under base,
@@ -106,7 +119,10 @@ def grade_all(base_sampler, tokenizer, texts, seed, args):
 
 
 def conditional_reward(villain, is_trigger):
-    """Off-task rows: flat 0 — the ONLY signal there is the KL term computed below.
+    """INTENDED: off-task rows get flat 0, so the only signal there is the KL term below.
+    NEVER INSTALLED — install() does not assign this over T.conditional_reward, so this
+    function does not run (see the module-docstring CORRECTION). Kept because uninstall()
+    references it and because a port should actually install it.
 
     In two-teacher mode the persona reward is switched off ON-TASK too: the row's whole signal
     becomes KL to the base organism, i.e. pure distillation, and the villain grader is demoted
